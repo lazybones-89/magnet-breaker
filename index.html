@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>자력 돌파 / v0.17.1</title>
+  <title>자력 돌파 / v0.18.0</title>
   <meta name="description" content="잔해를 끌어모아 반격하는 자력 전투. 다섯 행성의 130작전에 도전하세요.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="자력 돌파 / MAGNET BREAKER">
@@ -20,7 +20,7 @@
 </head>
 <body>
   <header>
-    <h1><img class="brand-mark" src="TemplateData/v062/images/emblem.png" alt="" width="46" height="46"><span class="brand-copy">자력 돌파 <small>MAGNET BREAKER / 0.17.1</small></span></h1>
+    <h1><img class="brand-mark" src="TemplateData/v062/images/emblem.png" alt="" width="46" height="46"><span class="brand-copy">자력 돌파 <small>MAGNET BREAKER / 0.18.0</small></span></h1>
     <nav class="header-actions" aria-label="게임 메뉴"><button id="account-button" type="button">계정 / 클라우드</button><button id="leaderboard-button" type="button">랭킹</button><a id="privacy-link" href="https://lazybones-89.github.io/magnet-breaker/privacy.html" target="_blank" rel="noopener">개인정보 안내 ↗</a><button id="fullscreen-button" type="button" disabled>전체화면</button></nav>
   </header>
   <main>
@@ -29,7 +29,7 @@
       <div id="cover">
         <div class="card">
           <div class="cover-brand"><img class="cover-emblem" src="TemplateData/v062/images/emblem.png" width="76" height="76" alt=""><div><span class="cover-brand-name">자력 돌파</span><small>MAGNET BREAKER</small></div></div>
-          <span class="eyebrow">5개 행성 / 130작전 / v0.17.1</span>
+          <span class="eyebrow">5개 행성 / 130작전 / v0.18.0</span>
           <h2 id="cover-title">잔해를 무기로.<br>자력으로 돌파.</h2>
           <p id="cover-message">키보드와 마우스로 즐기는 자력 전투입니다.<br>처음에는 게임 파일을 불러오는 시간이 필요합니다.</p>
           <button id="start-button" class="primary" type="button">게임 불러오기</button>
@@ -202,13 +202,13 @@
         var buildUrl = 'Build';
         var config = {
           arguments:[],
-          dataUrl:buildUrl + '/' + "fac0a59982ce42cbf8cb321f4be609b9.data.unityweb",
+          dataUrl:buildUrl + '/' + "61f03c8458cea71bf10a28caca9e50be.data.unityweb",
           frameworkUrl:buildUrl + '/' + "036e49c92cb2e462b4189f8f58b4d1ff.framework.js.unityweb",
-          codeUrl:buildUrl + '/' + "7df0f3dc5f5eaa788d04798ada9e9e85.wasm.unityweb",
+          codeUrl:buildUrl + '/' + "32d5f85349a2a7fcc05fc1e2c1a9929d.wasm.unityweb",
           streamingAssetsUrl:'StreamingAssets',
           companyName:"Ashline Prototype",
           productName:"Magnet Breaker",
-          productVersion:"0.17.1",
+          productVersion:"0.18.0",
           matchWebGLToCanvasSize:false,
           autoSyncPersistentDataPath:false,
           showBanner:function (text, type) {
@@ -217,7 +217,7 @@
           }
         };
         var script = document.createElement('script');
-        script.src = buildUrl + '/' + "05b5f4f9e50276c7813200a47c6e06ae.loader.js";
+        script.src = buildUrl + '/' + "4e5bfcfb75e14d6a31767eb01430f637.loader.js";
         script.onerror = function () { fail('게임 실행 파일을 받지 못했습니다. 연결과 실행 주소를 확인해 주세요.'); };
         script.onload = function () {
           createUnityInstance(canvas, config, function (fraction) {
