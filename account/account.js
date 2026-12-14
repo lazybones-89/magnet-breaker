@@ -1,5 +1,9 @@
 (function () {
   'use strict';
+  var embedded = window.MBEmbeddedV221;
+  if (typeof embedded !== 'boolean') {
+    try { embedded = window.self !== window.top; } catch (_) { embedded = true; }
+  }
   var $ = function (id) { return document.getElementById(id); };
   var dialog = $('account-dialog'), status = $('account-status'), latest = null, view = 'account';
   var pendingConfirmation = null, returnFocus = null, rankRequest = 0;
@@ -87,6 +91,7 @@
   }
   function render(s) {
     var previous = latest; latest = s;
+    if (embedded) return; // A game-state update must not replace the new-tab notice.
     if (previous && (previous.signedIn !== s.signedIn || previous.nickname !== s.nickname)) $('account-nickname').value = '';
     $('account-auth').hidden = s.signedIn;
     $('account-signed').hidden = !s.signedIn;
@@ -138,7 +143,8 @@
     });
   }
   var client = window.MagnetAccountClient.create({
-    config: window.MagnetAccountConfig, pageUrl: location.href,
+    // Retain the local pause bridge, but never create an auth session inside a frame.
+    config: embedded ? { enabled: false } : window.MagnetAccountConfig, pageUrl: location.href,
     createClient: function (url, key, options) { return window.supabase.createClient(url, key, options); }, changed: render
   });
   async function run(work, success, login) {
@@ -197,11 +203,37 @@
     rows.slice(0, 50).forEach(function (row, index) { addRow($('account-rank-rows'), [(index + 1) + '위', row.nickname, scoreText(row.best_score), timeText(row.best_time)], false); });
     tell(rows.length ? '랭킹을 불러왔습니다.' : '아직 등록된 기록이 없습니다.');
   }
+  function showTabNoticeV221(login) {
+    var url = 'https://lazybones-89.github.io/magnet-breaker/';
+    $('account-context').textContent = '이 화면에서는 이 기기에만 저장됩니다.';
+    $('account-rank-page').hidden = true;
+    tell(login ? '로그인은 새 탭에서 진행됩니다.\n새 탭이 열리지 않으면 아래 주소를 눌러 주세요.\n' :
+      '랭킹은 새 탭에서 확인할 수 있어요.\n');
+    // noopener may return null on success. Keep a usable URL in either case.
+    var link = document.createElement('a');
+    link.id = 'account-tab-link-v221';
+    link.href = link.textContent = url;
+    link.target = '_blank'; link.rel = 'noopener';
+    link.style.overflowWrap = 'anywhere';
+    status.appendChild(link);
+    if (login) {
+      try { window.open(url, '_blank', 'noopener'); } catch (_) { /* The URL remains visible. */ }
+    }
+  }
   async function open(next, alreadyPaused) {
     if (next === 'privacy') { window.open('https://lazybones-89.github.io/magnet-breaker/privacy.html', '_blank', 'noopener'); return; }
     if (next !== 'leaderboard' && !accountMenuAllowed) { tell('계정은 메인 메뉴의 계정 버튼에서 열 수 있습니다.'); return; }
     if (!dialog.open) { returnFocus = document.activeElement; dialog.showModal(); }
-    setView(next); tell(latest && latest.enabled && !callbackFailed ? '로그인 없이도 플레이할 수 있습니다.' : '로그인 준비 중');
+    setView(next);
+    if (embedded) {
+      // Open synchronously during the click; awaiting Unity first loses user activation.
+      showTabNoticeV221(view === 'account');
+      if (latest && latest.ready && !alreadyPaused) {
+        try { await client.pauseForAccount(); } catch (_) { /* Keep the local-only notice. */ }
+      }
+      return;
+    }
+    tell(latest && latest.enabled && !callbackFailed ? '로그인 없이도 플레이할 수 있습니다.' : '로그인 준비 중');
     if (latest && latest.ready && !alreadyPaused) {
       try { await client.pauseForAccount(); $('account-context').textContent = '게임으로 돌아간 뒤 직접 계속할 수 있습니다.'; }
       catch (_) { $('account-context').textContent = '게임의 일시정지 상태를 확인해 주세요. 창을 닫아도 자동으로 재개하지 않습니다.'; }
@@ -230,6 +262,7 @@
     loginFromResult: function () {
       if (!accountMenuAllowed) { tell('메인 메뉴의 계정 버튼에서 로그인해 주세요.'); return; }
       open('account', true);
+      if (embedded) return;
       if (!latest || !latest.signedIn) $('account-google').click();
       else if (needsNickname(latest)) $('account-nickname').focus();
     }
@@ -242,8 +275,14 @@
   dialog.addEventListener('cancel', cancelConfirmation);
   dialog.addEventListener('close', function () { cancelConfirmation(); if (returnFocus && returnFocus.focus) returnFocus.focus(); });
   $('account-view-account').addEventListener('click', function () { if (accountMenuAllowed) open('account', true); });
-  $('account-view-leaderboard').addEventListener('click', function () { setView('leaderboard'); if (latest.enabled) loadRanking(); });
-  $('account-google').addEventListener('click', function () { run(client.signInWithGoogle, 'Google 로그인 화면으로 이동합니다.', true); });
+  $('account-view-leaderboard').addEventListener('click', function () {
+    if (embedded) return open('leaderboard', true);
+    setView('leaderboard'); if (latest.enabled) loadRanking();
+  });
+  $('account-google').addEventListener('click', function () {
+    if (embedded) return open('account', true);
+    run(client.signInWithGoogle, 'Google 로그인 화면으로 이동합니다.', true);
+  });
   $('account-signout').addEventListener('click', function () { cancelConfirmation(); run(client.signOut, '로그아웃했습니다. 이 브라우저의 진행은 남아 있습니다.'); });
   $('account-name-form').addEventListener('submit', function (event) {
     event.preventDefault(); var name = $('account-nickname').value.trim();
@@ -266,6 +305,13 @@
   $('account-leaderboard').addEventListener('click', loadRanking);
   refreshOperations();
   $('account-button').disabled = $('account-view-account').disabled = true;
-  client.init().then(function () { render(client.state()); }).catch(function () { tell('로그인 준비 중'); });
+  if (embedded) {
+    $('account-auth').querySelector('.account-note').hidden = true;
+    dialog.querySelectorAll('[data-service]').forEach(function (element) {
+      element.disabled = element.id !== 'account-google';
+    });
+  } else {
+    client.init().then(function () { render(client.state()); }).catch(function () { tell('로그인 준비 중'); });
+  }
   render(client.state());
 })();
