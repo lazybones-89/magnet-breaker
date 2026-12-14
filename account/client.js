@@ -102,6 +102,13 @@
       if (sync) need(gameState.canSync === true && gameState.durable === true, 'menu_required');
       if (importing) need(gameState.canImport === true, 'menu_required');
     }
+    // Never merge device-only lower ranks across accounts. No token or save contents here.
+    var ownerKey = 'magnet-record-owner-v212', owner = '';
+    try { owner = storage && storage.getItem(ownerKey) || ''; } catch (_) {}
+    function rememberOwner(id) {
+      owner = id;
+      try { if (storage) storage.setItem(ownerKey, id); } catch (_) {}
+    }
     function applySession(next) {
       var old = session && session.user.id, id = next && next.user && next.user.id;
       if (old !== id) loginGeneration++;
@@ -109,6 +116,7 @@
         epoch++; remote = comparison = null; conflict = false; queuedVictories = []; profileName = ''; profileEpoch = -1; profileTask = null; scoreStatus = '';
         waiting.forEach(function (item) { untimer(item.timer); item.reject(fault('account_changed')); }); waiting.clear();
       }
+      if (id && !owner) owner = id;
       session = id ? next : null; emit();
     }
     async function query(builder, c) {
@@ -133,14 +141,14 @@
         } finally { if (profileTask === job) profileTask = null; emit(); drainVictory(); }
       })(); return job.promise;
     }
-    function bridge(action, payload, expectedLocalRevision) {
+    function bridge(action, payload, expectedLocalRevision, replaceLocalRecords) {
       need(game, 'game_not_ready');
       // Pausing/reading UI state is safe in review; profile and score commands remain excluded.
       need(!excluded() || action === 'pause-for-account' || action === 'state', 'review_not_supported');
       return new Promise(function (resolve, reject) {
         var id = uuid(), timeout = timer(function () { waiting.delete(id); reject(fault('game_timeout')); }, 60000);
         waiting.set(id, { resolve: resolve, reject: reject, timer: timeout });
-        try { game.SendMessage('Magnet Breaker Runtime', 'OnCloudCommand', JSON.stringify({ request: id, action: action, payload: payload || '', expectedLocalRevision: expectedLocalRevision || '' })); }
+        try { game.SendMessage('Magnet Breaker Runtime', 'OnCloudCommand', JSON.stringify({ request: id, action: action, payload: payload || '', expectedLocalRevision: expectedLocalRevision || '', replaceLocalRecords: replaceLocalRecords === true })); }
         catch (_) { untimer(timeout); waiting.delete(id); reject(fault('game_unavailable')); }
       });
     }
@@ -158,12 +166,15 @@
     }
     async function compareNow(c) {
       var exported = await exportLocal(c), local = exported.data;
-      remote = await readRemote(c); comparison = compare(local, remote.data); conflict = false; emit();
+      var read = await readRemote(c); current(c);
+      var verified = await exportLocal(c); current(c);
+      need(verified.revision === exported.revision && same(verified.data, local), 'local_changed');
+      remote = read; comparison = compare(local, remote.data); conflict = false; emit();
       return { local: local, localRevision: exported.revision, remote: remote, comparison: comparison };
     }
     async function transfer(direction, confirm) {
       var c = auth(), snapshot = await compareNow(c);
-      if (snapshot.comparison.identical) return { status: 'unchanged', comparison: snapshot.comparison };
+      if (snapshot.comparison.identical && !(direction === 'download' && owner !== c.id)) return { status: 'unchanged', comparison: snapshot.comparison };
       if (direction === 'recommended') direction = snapshot.comparison.recommendation;
       need(direction === 'upload' || direction === 'download', 'choose_direction');
       if (direction === 'download') need(snapshot.remote.found, 'no_cloud_save');
@@ -179,9 +190,9 @@
       if (direction === 'download') {
         current(c); normal(true, true); restoring = true; emit();
         var reply;
-        try { reply = await bridge('import', JSON.stringify(fresh.data), snapshot.localRevision); }
+        try { reply = await bridge('import', JSON.stringify(fresh.data), snapshot.localRevision, owner !== c.id); }
         catch (error) { if (error.code === 'operation_not_available' || error.code === 'game_unavailable' || error.code === 'local_changed' || error.code === 'profile_too_large') restoring = false; throw error; }
-        current(c); need(reply.readyToReload === true, 'local_save_pending'); return { status: 'loaded', readyToReload: true };
+        current(c); need(reply.readyToReload === true, 'local_save_pending'); rememberOwner(c.id); return { status: 'loaded', readyToReload: true };
       }
       current(c); normal(true, false);
       var timestamp = new Date(Math.max(now(), fresh.found ? Date.parse(fresh.updated_at) + 1 : 0)).toISOString();
@@ -193,9 +204,14 @@
       if (response && response.error && response.error.code === '23505' || response && !response.error && !response.data) { conflict = true; throw fault('save_conflict'); }
       checked(response);
       // A successful HTTP response does not prove another PC did not write immediately after it.
-      remote = await readRemote(c);
+      var returned = await readRemote(c); current(c);
+      remote = returned;
       if (!remote.found || !same(remote.data, snapshot.local)) { conflict = true; throw fault('save_conflict'); }
-      comparison = compare(snapshot.local, remote.data); conflict = false; return { status: 'saved', comparison: comparison, updatedAt: remote.updated_at };
+      var latest = await exportLocal(c); current(c);
+      comparison = null;
+      need(latest.revision === snapshot.localRevision && same(latest.data, snapshot.local), 'local_changed');
+      comparison = compare(latest.data, remote.data);
+      rememberOwner(c.id); conflict = false; return { status: 'saved', comparison: comparison, updatedAt: remote.updated_at };
     }
     async function googlePrepared() {
       var fetcher = options.fetch || root.fetch, controller = typeof AbortController !== 'undefined' ? new AbortController() : null, timeout;

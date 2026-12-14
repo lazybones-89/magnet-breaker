@@ -158,8 +158,8 @@
     var download = details.direction === 'download';
     $('account-confirm-title').textContent = download ? '클라우드 진행을 불러올까요?' : '브라우저 진행을 클라우드에 저장할까요?';
     $('account-confirm-detail').textContent = download ?
-      '이 브라우저의 진행을 위 클라우드 자료로 바꿉니다. 현재 자료는 별도 백업으로 남으며, 저장이 끝나면 새로고침합니다.' :
-      '클라우드 진행을 위 브라우저 자료로 바꿉니다. 다른 기기에서 불러올 진행도 함께 바뀝니다.';
+      '클라우드 자료를 불러옵니다. 다른 기록을 선택하면 이 기기의 작전별 5~10위가 바뀔 수 있습니다. 기존 자료는 백업으로 남고 저장 후 새로고침합니다.' :
+      '이 기기의 진행으로 클라우드를 갱신합니다. 작전별 상위 4판까지 전송하며 5~10위는 이 기기에만 남습니다.';
     $('account-confirmation').hidden = false;
     $('account-confirmation').focus();
     return new Promise(function (resolve) { pendingConfirmation = resolve; });
